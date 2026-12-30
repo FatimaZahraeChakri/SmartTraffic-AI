@@ -1,0 +1,15 @@
+apiVersion: 1
+datasources:
+  - name: SmartTraffic
+    uid: smarttraffic-postgres
+    type: postgres
+    access: proxy
+    url: postgres:5432
+    database: smarttraffic
+    user: smarttraffic
+    secureJsonData:
+      password: smarttraffic
+    jsonData:
+      postgresVersion: 1600
+      sslmode: disable
+    isDefault: true

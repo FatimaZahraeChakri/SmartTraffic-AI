@@ -1,0 +1,13 @@
+# SmartTraffic AI - Dépendances Python (environnement local)
+# Note : pour installer PyTorch en version CPU uniquement :
+#   pip install torch==2.16.0+cpu torchvision==0.29.2+cpu --index-url https://download.pytorch.org/whl/cpu
+
+# --- Phase 2 : Vision Artificielle ---
+torch==2.16.0+cpu
+torchvision==0.29.2+cpu
+opencv-python==5.1.0.95
+ultralytics==8.4.265
+lap==0.5.14
+
+# --- Phase 3 : Ingestion Kafka ---
+kafka-python-ng==2.2.3

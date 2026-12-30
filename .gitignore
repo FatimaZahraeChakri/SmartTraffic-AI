@@ -1,0 +1,30 @@
+# Environnement virtuel Python
+.venv/
+venv/
+
+# Caches Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Données volumineuses et Lakehouse local
+data/raw_videos/*.mp4
+data/raw_videos/*.avi
+data/lakehouse/
+data/app_jobs/
+data/historical/*.csv
+
+# Poids de modèles et sorties de vision
+vision/models/*.pt
+vision/outputs/
+runs/
+
+# Secrets, logs et configuration locale
+.env
+*.log
+
+# Fichiers IDE et système
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

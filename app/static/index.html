@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SmartTraffic AI | Centre de pilotage</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><div class="brand-mark"><svg viewBox="0 0 40 40" fill="none"><path d="M8 29 17 9h6l9 20" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M20 12v4m0 4v4m0 4v3" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></div><div><strong>SmartTraffic <em>AI</em></strong><small>Plateforme mobilité</small></div></div>
+    <div class="nav-caption">ESPACE DE TRAVAIL</div>
+    <nav aria-label="Navigation principale">
+      <button class="nav-item active" data-view="overview"><span data-icon="grid"></span>Vue générale</button>
+      <button class="nav-item" data-view="vision"><span data-icon="camera"></span>Vision artificielle</button>
+      <button class="nav-item" data-view="bigdata"><span data-icon="layers"></span>Big Data</button>
+    </nav>
+    <div class="nav-caption services-caption">SERVICES CONNECTÉS</div>
+    <div class="service-links">
+      <a href="http://localhost:8088" target="_blank" rel="noreferrer"><span data-icon="chart"></span>Superset<span class="external" data-icon="external"></span></a>
+      <a href="http://localhost:3000" target="_blank" rel="noreferrer"><span data-icon="activity"></span>Grafana<span class="external" data-icon="external"></span></a>
+      <a href="http://localhost:8081" target="_blank" rel="noreferrer"><span data-icon="workflow"></span>Airflow<span class="external" data-icon="external"></span></a>
+      <a href="http://localhost:5000" target="_blank" rel="noreferrer"><span data-icon="flask"></span>MLflow<span class="external" data-icon="external"></span></a>
+    </div>
+    <div class="sidebar-bottom"><span class="local-dot"></span><div><strong>Environnement local</strong><small>SmartTraffic AI · Phase 8</small></div></div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><div class="breadcrumb"><span>SmartTraffic AI</span><i>/</i><strong id="crumb">Vue générale</strong></div><div class="top-actions"><span id="clock"></span><details class="mobile-services"><summary>Services</summary><div><a href="http://localhost:8088" target="_blank" rel="noreferrer">Superset</a><a href="http://localhost:3000" target="_blank" rel="noreferrer">Grafana</a><a href="http://localhost:8081" target="_blank" rel="noreferrer">Airflow</a><a href="http://localhost:5000" target="_blank" rel="noreferrer">MLflow</a></div></details><button class="icon-button" id="refresh" title="Actualiser" aria-label="Actualiser"><span data-icon="refresh"></span></button></div></header>
+    <div class="content">
+      <div id="notice" class="notice hidden" role="status"></div>
+      <section id="overview" class="view">
+        <div class="hero">
+          <div class="hero-copy"><div class="eyebrow"><span class="pulse"></span> CENTRE DE PILOTAGE</div><h1>Vue générale du trafic</h1><p>Une lecture consolidée des observations et prévisions de circulation.</p></div>
+          <svg class="hero-art" viewBox="0 0 380 180" fill="none" aria-hidden="true">
+            <path d="M25 190C82 131 114 143 151 108S197 35 291-15M66 199c49-49 98-48 128-84S237 41 338-12M113 204c46-40 91-49 119-84S275 51 374 7" stroke="#8db6cb" stroke-opacity=".35" stroke-width="2"/>
+            <path d="M45 195c53-54 94-50 128-84S220 39 312-13" stroke="#6ce4c1" stroke-opacity=".7" stroke-width="2" stroke-dasharray="7 8"/>
+            <circle cx="177" cy="106" r="7" fill="#6ce4c1"/><circle cx="177" cy="106" r="15" stroke="#6ce4c1" stroke-opacity=".5"/>
+            <circle cx="272" cy="34" r="5" fill="#6ce4c1"/><path d="M177 106 272 34" stroke="#6ce4c1" stroke-opacity=".35" stroke-dasharray="3 5"/>
+          </svg>
+        </div>
+        <div class="section-heading"><div><div class="kicker">INDICATEURS</div><h2>État des données</h2></div><div class="period-controls"><label for="period">Période</label><select id="period"><option value="all">Tout</option><option value="24h">24 heures</option><option value="7d">7 jours</option></select><span class="pill" id="publication">Chargement…</span></div></div>
+        <div class="kpi-grid" id="kpis"></div>
+        <div class="dashboard-grid">
+          <article class="card chart-card"><div class="card-head"><div><div class="kicker">HISTORIQUE</div><h3>Évolution du trafic</h3></div><span class="tag" id="trend-count">Intervalles</span></div><div id="trend" class="trend"></div><div class="chart-note">15 min · dates reconstruites du CSV, période relative au dernier intervalle</div></article>
+          <article class="card"><div class="card-head"><div><div class="kicker">VIDÉO / KAFKA</div><h3>Répartition par catégorie</h3></div></div><div id="categories" class="categories"></div></article>
+          <article class="card"><div class="card-head"><div><div class="kicker">CAMÉRAS</div><h3>Zones prioritaires</h3></div><span class="tag">Par volume</span></div><div id="zones"></div><p class="chart-note">Classement des caméras par passages observés. Aucune géolocalisation disponible.</p></article>
+          <article class="card"><div class="card-head"><div><div class="kicker">SPARK MLlib</div><h3>Prévisions de congestion</h3></div><span class="tag">Test historique</span></div><div id="forecast"></div><p class="chart-note">Prévisions à +15 min évaluées sur le jeu de test historique.</p></article>
+        </div>
+      </section>
+      <section id="vision" class="view hidden">
+        <div class="page-heading"><div class="kicker">VISION ARTIFICIELLE</div><h1>Analyse vidéo</h1><p>Détection YOLOv8, suivi ByteTrack et publication des passages dans Kafka.</p></div>
+        <div class="vision-grid">
+          <article class="card"><div class="card-head"><div><div class="kicker">NOUVELLE ANALYSE</div><h3>Importer une vidéo</h3></div></div>
+            <form id="vision-form">
+              <label class="dropzone" id="dropzone" for="file-input"><span class="upload-icon" data-icon="upload"></span><strong>Déposer une vidéo ici</strong><span>ou cliquer pour parcourir les fichiers</span><small>MP4, AVI, MOV, MKV · jusqu’à 1 Go</small></label>
+              <input id="file-input" type="file" accept=".mp4,.avi,.mov,.mkv" hidden>
+              <div id="file-label" class="file-label hidden"></div>
+              <video id="preview" controls class="hidden"></video>
+              <label class="field-label" for="camera">Identifiant de la caméra / zone</label>
+              <input id="camera" class="input" value="cam_01" maxlength="40" pattern="[a-zA-Z0-9_-]+" required>
+              <button class="primary" type="submit" id="analyze"><span data-icon="play"></span>Lancer l’analyse</button>
+              <button class="secondary" type="button" id="sample">Utiliser la vidéo de démonstration</button>
+            </form>
+          </article>
+          <article class="card"><div class="card-head"><div><div class="kicker">TRAITEMENT</div><h3>Résultat de l’analyse</h3></div></div><div id="job-detail" class="empty">Sélectionnez ou lancez une analyse pour voir ses résultats.</div></article>
+        </div>
+        <article class="card history-card"><div class="card-head"><div><div class="kicker">HISTORIQUE LOCAL</div><h3>Analyses vidéo</h3></div></div><div id="jobs-list"></div></article>
+      </section>
+      <section id="bigdata" class="view hidden">
+        <div class="page-heading"><div class="kicker">BIG DATA</div><h1>Flux et traitements</h1><p>Suivez les événements Kafka, les tables Delta et les résultats Spark publiés.</p></div>
+        <div class="section-heading"><div><div class="kicker">LAKEHOUSE</div><h2>Architecture médaillon</h2></div><span class="tag">Tables locales</span></div>
+        <div class="delta-grid" id="delta"></div>
+        <article class="card history-card"><div class="card-head"><div><div class="kicker">KAFKA</div><h3>Derniers événements du topic</h3></div><span class="tag" id="kafka-state">Connexion…</span></div><div id="events" class="table-wrap"></div></article>
+        <div class="dashboard-grid history-card">
+          <article class="card"><div class="card-head"><div><div class="kicker">SPARK SQL</div><h3>Analyse historique</h3></div></div><div id="sql-summary"></div></article>
+          <article class="card"><div class="card-head"><div><div class="kicker">MLflow / MLlib</div><h3>Comparaison des modèles</h3></div></div><div id="model-table" class="table-wrap"></div></article>
+        </div>
+        <article class="card history-card"><div class="card-head"><div><div class="kicker">PRÉVISIONS</div><h3>Échantillon des prédictions</h3></div><span class="tag">Test historique</span></div><div id="prediction-table" class="table-wrap"></div></article>
+      </section>
+      <footer>SmartTraffic AI <span>·</span> Vision, données et prévisions</footer>
+    </div>
+  </main>
+</body>
+</html>

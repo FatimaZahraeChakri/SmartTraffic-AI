@@ -1,0 +1,199 @@
+{
+  "uid": "smarttraffic-operations",
+  "title": "SmartTraffic — Publications",
+  "schemaVersion": 40,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Événements du dernier instantané",
+      "type": "stat",
+      "datasource": {
+        "type": "postgres",
+        "uid": "smarttraffic-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "smarttraffic-postgres"
+          },
+          "rawSql": "SELECT count(*) AS events FROM traffic_events",
+          "rawQuery": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "title": "Dernière publication",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "smarttraffic-postgres"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "smarttraffic-postgres"
+          },
+          "rawSql": "SELECT * FROM pipeline_publications ORDER BY published_at DESC LIMIT 1",
+          "rawQuery": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "title": "Volumes publiés",
+      "type": "timeseries",
+      "datasource": {
+        "type": "postgres",
+        "uid": "smarttraffic-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "smarttraffic-postgres"
+          },
+          "rawSql": "SELECT published_at AS \"time\", history_rows, event_rows, prediction_rows FROM pipeline_publications WHERE $__timeFilter(published_at) ORDER BY published_at",
+          "rawQuery": true,
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "title": "Durée des publications (s)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "postgres",
+        "uid": "smarttraffic-postgres"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "smarttraffic-postgres"
+          },
+          "rawSql": "SELECT published_at AS \"time\", duration_seconds FROM pipeline_publications WHERE $__timeFilter(published_at) ORDER BY published_at",
+          "rawQuery": true,
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "title": "Comptages par caméra",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "smarttraffic-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "smarttraffic-postgres"
+          },
+          "rawSql": "SELECT camera_id, vehicle_class, count(*) AS vehicles, round(avg(confidence)::numeric, 3) AS confidence FROM traffic_events GROUP BY 1,2 ORDER BY 1,2",
+          "rawQuery": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "title": "Qualité des modèles",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "smarttraffic-postgres"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "smarttraffic-postgres"
+          },
+          "rawSql": "SELECT * FROM model_metrics ORDER BY f1_macro DESC",
+          "rawQuery": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    }
+  ]
+}

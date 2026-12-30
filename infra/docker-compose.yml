@@ -1,0 +1,207 @@
+# SmartTraffic AI - Infrastructure Big Data (construction progressive)
+# Phase 3 : Apache Kafka (mode KRaft, sans ZooKeeper) + Kafka UI
+
+services:
+  kafka:
+    image: apache/kafka:3.9.0
+    container_name: smarttraffic-kafka
+    hostname: kafka
+    ports:
+      # Port exposé vers Windows (producteur Python local)
+      - "9092:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      # Double listener : interne Docker (kafka:29092) + externe Windows (localhost:9092)
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092,CONTROLLER://kafka:9093,PLAINTEXT_HOST://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_HEAP_OPTS: "-Xmx512m -Xms256m"
+      CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    mem_limit: 1024m
+    networks:
+      - smarttraffic-net
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:v0.7.2
+    container_name: smarttraffic-kafka-ui
+    ports:
+      # Interface web de visualisation : http://localhost:8080
+      - "8080:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: smarttraffic-local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+      DYNAMIC_CONFIG_ENABLED: "true"
+      JAVA_OPTS: "-Xmx256m -Xms128m"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    mem_limit: 512m
+    networks:
+      - smarttraffic-net
+
+  # Phase 4 : Apache Spark 3.5.3 + Delta Lake 3.2.1 + connecteur Kafka
+  spark:
+    build:
+      context: ./spark
+      dockerfile: Dockerfile
+    image: smarttraffic-spark:3.5.3
+    container_name: smarttraffic-spark
+    ports:
+      # Interface web Spark UI (visible pendant l'exécution d'un job)
+      - "4040:4040"
+    volumes:
+      - ../data:/app/data
+      - ../spark_jobs:/app/spark_jobs
+      - ../config:/app/config
+      - ../quality:/app/quality
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KAFKA_TOPIC: traffic-events
+      LAKEHOUSE_DIR: /app/data/lakehouse
+      HISTORICAL_DIR: /app/data/historical
+      SPARK_DRIVER_MEMORY: 1536m
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      SMARTTRAFFIC_DB_DSN: postgresql://smarttraffic:smarttraffic@postgres:5432/smarttraffic
+    depends_on:
+      kafka:
+        condition: service_healthy
+    mem_limit: 3072m
+    networks:
+      - smarttraffic-net
+
+  mlflow:
+    build: ./mlflow
+    container_name: smarttraffic-mlflow
+    ports:
+      - "5000:5000"
+    volumes:
+      - mlflow_data:/mlflow
+    networks:
+      - smarttraffic-net
+
+  airflow:
+    build: ./airflow
+    container_name: smarttraffic-airflow
+    command: standalone
+    ports:
+      - "8081:8080"
+    environment:
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
+      AIRFLOW__WEBSERVER__WEB_SERVER_PORT: 8080
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KAFKA_TOPIC: traffic-events
+      LAKEHOUSE_DIR: /app/data/lakehouse
+      HISTORICAL_DIR: /app/data/historical
+      SPARK_DRIVER_MEMORY: 1536m
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      SMARTTRAFFIC_DB_DSN: postgresql://smarttraffic:smarttraffic@postgres:5432/smarttraffic
+    volumes:
+      - airflow_data:/opt/airflow
+      - ../orchestration/dags:/opt/airflow/dags:ro
+      - ../data:/app/data
+      - ../spark_jobs:/app/spark_jobs:ro
+      - ../quality:/app/quality:ro
+    depends_on:
+      kafka:
+        condition: service_healthy
+      mlflow:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    networks:
+      - smarttraffic-net
+
+  postgres:
+    image: postgres:16.6
+    ports:
+      - "127.0.0.1:5433:5432"
+    environment:
+      POSTGRES_USER: smarttraffic
+      POSTGRES_PASSWORD: smarttraffic
+      POSTGRES_DB: smarttraffic
+    volumes:
+      - dashboard_db:/var/lib/postgresql/data
+      - ../monitoring/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smarttraffic -d smarttraffic"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - smarttraffic-net
+
+  superset-init:
+    build: ./superset
+    command: ["/bin/sh", "-c", "superset db upgrade && superset init && python /app/smarttraffic/init.py"]
+    environment: &superset-env
+      SUPERSET_CONFIG_PATH: /app/smarttraffic/superset_config.py
+      SUPERSET_SECRET_KEY: smarttraffic-local-development-key-change-for-deployment
+    volumes:
+      - ../monitoring/superset:/app/smarttraffic:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - smarttraffic-net
+
+  superset:
+    build: ./superset
+    command: ["superset", "run", "-h", "0.0.0.0", "-p", "8088", "--with-threads"]
+    ports:
+      - "8088:8088"
+    environment: *superset-env
+    volumes:
+      - ../monitoring/superset:/app/smarttraffic:ro
+    depends_on:
+      superset-init:
+        condition: service_completed_successfully
+    networks:
+      - smarttraffic-net
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: smarttraffic
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ../monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - smarttraffic-net
+
+volumes:
+  kafka_data:
+  mlflow_data:
+  airflow_data:
+  dashboard_db:
+  grafana_data:
+
+networks:
+  smarttraffic-net:
+    name: smarttraffic-net
+    driver: bridge
