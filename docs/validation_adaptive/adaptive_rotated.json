@@ -1,0 +1,28 @@
+{
+  "video": "data/app_jobs/a61397b414cb4e919af7f5580fa9aebe/source.mp4",
+  "rotation": 90,
+  "flip": false,
+  "frames_requested": 240,
+  "yolo_detections": 1,
+  "tracked_boxes": 0,
+  "unique_track_ids": 0,
+  "moving_tracks": 0,
+  "automatic_available": false,
+  "results": {
+    "legacy": {
+      "passages": 0,
+      "classes": {},
+      "directions": {},
+      "duplicate_ids": 0,
+      "unique_counted_ids": 0
+    },
+    "manual": {
+      "passages": 0,
+      "classes": {},
+      "directions": {},
+      "duplicate_ids": 0,
+      "unique_counted_ids": 0
+    }
+  },
+  "note": "Calibration sur les mêmes images. Sans annotations, les passages manqués et doublons physiques restent inconnus."
+}

@@ -20,7 +20,7 @@ const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>Number(n||0).toLocaleString('fr-FR');
 const pct=n=>(Number(n||0)*100).toLocaleString('fr-FR',{maximumFractionDigits:1})+' %';
-const labels={car:'Voitures',motorcycle:'Motos',bus:'Bus',truck:'Camions',low:'Faible',normal:'Normal',high:'Élevé',heavy:'Très dense'};
+const labels={car:'Voitures',motorcycle:'Motos',bus:'Bus',truck:'Camions',low:'Faible',normal:'Normal',high:'Élevé',heavy:'Très dense',left_to_right:'Gauche vers droite',right_to_left:'Droite vers gauche',top_to_bottom:'Haut vers bas',bottom_to_top:'Bas vers haut',diagonal:'Diagonale',northbound:'Vers le haut',southbound:'Vers le bas'};
 const label=k=>labels[k]||k||'Indisponible';
 const date=v=>v?new Date(v).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):'—';
 const empty=t=>'<div class="empty">'+esc(t)+'</div>';
@@ -130,7 +130,7 @@ $('dropzone').addEventListener('drop',e=>chooseFile(e.dataTransfer.files[0]));
 function upload(file,camera){
   return new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest();
-    xhr.open('POST','/api/jobs?filename='+encodeURIComponent(file.name)+'&camera='+encodeURIComponent(camera));
+    xhr.open('POST','/api/jobs?filename='+encodeURIComponent(file.name)+'&camera='+encodeURIComponent(camera)+'&mode='+encodeURIComponent($('counting-mode').value));
     xhr.upload.onprogress=e=>{if(e.lengthComputable)$('job-detail').innerHTML=empty('Importation '+Math.round(e.loaded/e.total*100)+' %')};
     xhr.onload=()=>{try{const b=JSON.parse(xhr.responseText);xhr.status<300?resolve(b):reject(new Error(b.error||'Importation impossible'))}catch(e){reject(e)}};
     xhr.onerror=()=>reject(new Error('Connexion interrompue.'));
@@ -143,31 +143,79 @@ async function submit(sample){
   const camera=$('camera').value;
   $('analyze').disabled=$('sample').disabled=true;notice('');
   try{
-    const job=sample?await api('/api/jobs/sample?camera='+encodeURIComponent(camera),{method:'POST'}):await upload(chosenFile,camera);
+    const job=sample?await api('/api/jobs/sample?camera='+encodeURIComponent(camera)+'&mode='+encodeURIComponent($('counting-mode').value),{method:'POST'}):await upload(chosenFile,camera);
     selectedJob=job.id;renderJob(job);await loadJobs();
   }catch(e){notice(e.message)}
   finally{$('analyze').disabled=$('sample').disabled=false}
 }
 $('vision-form').onsubmit=e=>{e.preventDefault();submit(false)};
 $('sample').onclick=()=>submit(true);
-const states={queued:'En attente',running:'Analyse en cours',publishing:'Publication',completed:'Terminé',partial:'Partiel',failed:'Échec',interrupted:'Interrompu'};
+const states={queued:'En attente',running:'Analyse en cours',publishing:'Publication',completed:'Terminé',partial:'Partiel',failed:'Échec',interrupted:'Interrompu',needs_configuration:'Configuration requise'};
 function chip(s){return '<span class="status-chip '+(['failed','interrupted'].includes(s)?'error':s==='partial'?'warn':'')+'">'+esc(states[s]||s)+'</span>'}
+const vehicleTypes=['car','motorcycle','bus','truck'];
+const modeNames={automatic:'Automatique',automatic_fallback:'Repli automatique',manual:'Manuel',legacy:'Historique'};
+function resultKpi(title,value,detail,id=''){
+  return '<div class="result-kpi"><span>'+esc(title)+'</span><strong'+(id?' id="'+id+'"':'')+'>'+esc(value)+'</strong><small>'+esc(detail)+'</small></div>';
+}
+function vehicleBreakdown(counts,total){
+  return vehicleTypes.map((key,i)=>{
+    const n=Number(counts?.[key]||0), ratio=total>0?n/total:0;
+    return '<div class="result-bar-row"><div><strong>'+esc(label(key))+'</strong><span>'+fmt(n)+' · '+pct(ratio)+'</span></div>'+
+      '<div class="bar-track"><div class="bar-fill vehicle-color-'+i+'" style="width:'+Math.min(100,ratio*100)+'%"></div></div></div>';
+  }).join('');
+}
+function directionBreakdown(counts,total){
+  const rows=Object.entries(counts||{}).filter(([,n])=>Number(n)>0).sort((a,b)=>b[1]-a[1]);
+  if(!rows.length)return '<p class="muted">Aucune direction observée pour le moment.</p>';
+  return rows.map(([key,n])=>{
+    const ratio=total>0?Number(n)/total:0;
+    return '<div class="result-bar-row"><div><strong>'+esc(label(key))+'</strong><span>'+fmt(n)+' · '+pct(ratio)+'</span></div>'+
+      '<div class="bar-track"><div class="bar-fill" style="width:'+Math.min(100,ratio*100)+'%"></div></div></div>';
+  }).join('');
+}
+function dominantDirection(counts){
+  const rows=Object.entries(counts||{}).filter(([,n])=>Number(n)>0).sort((a,b)=>b[1]-a[1]);
+  if(!rows.length)return '—';
+  if(rows.length>1&&Number(rows[0][1])===Number(rows[1][1]))return 'Ex æquo';
+  return label(rows[0][0]);
+}
 function renderJob(j){
+  if(j.status==='needs_configuration')openGateEditor(j);
+  else closeGateEditor();
   const signature=JSON.stringify(j);
   if(signature===lastJobSignature)return;
   lastJobSignature=signature;
   const percent=j.total_frames?Math.min(100,Math.round((j.frame||0)/j.total_frames*100)):0;
   const active=['queued','running','publishing'].includes(j.status);
+  const total=Number(j.event_count||0), stats=j.vision_stats||{};
+  const mode=stats.counting_mode||(j.counting_mode==='auto'?'automatic':j.counting_mode)||'legacy';
+  const modeKey=mode==='auto'?'automatic':mode;
   $('job-detail').className='';
   $('job-detail').innerHTML='<div class="zone-row"><strong>'+esc(j.filename)+'</strong>'+chip(j.status)+'</div>'+
     '<p class="muted">'+esc(j.stage)+' · '+esc(j.camera)+'</p>'+
     (active?'<div class="progress"><div style="width:'+percent+'%"></div></div><p class="muted">'+percent+' % des images traitées</p>':'')+
-    '<div class="zone-row"><span>Passages détectés</span><strong>'+fmt(j.event_count)+'</strong></div>'+
-    categories(Object.entries(j.counts||{}).map(([name,value])=>({name,value})))+
-    (j.vision_done?'<div id="event-details"></div>':'')+
+    '<div class="result-kpis">'+
+      resultKpi('Total passages validés',fmt(total),'Passages comptabilisés')+
+      resultKpi('Confiance moyenne','—','Sur les passages validés','result-confidence')+
+      resultKpi('Direction dominante',dominantDirection(j.direction_counts),'Par nombre de passages','result-dominant')+
+      resultKpi('Mode de comptage',modeNames[modeKey]||modeKey,modeKey)+
+    '</div>'+
+    '<div class="result-breakdowns"><section><h4>Véhicules par catégorie</h4><div id="result-vehicles">'+vehicleBreakdown(j.counts,total)+'</div></section>'+
+    '<section><h4>Répartition par direction</h4><div id="result-directions">'+directionBreakdown(j.direction_counts,total)+'</div></section></div>'+
+    '<section class="result-video"><h4>'+(j.annotated?'Vidéo annotée':'Vidéo source')+'</h4>'+
     '<div class="media-switch"><button class="secondary" data-media="source">Vidéo source</button>'+
     (j.annotated?'<button class="secondary" data-media="annotated">Vidéo annotée</button>':'')+'</div>'+
-    '<video id="job-video" controls preload="none" src="/media/'+j.id+'/'+(j.annotated?'annotated':'source')+'"></video>'+
+    '<video id="job-video" controls preload="none" src="/media/'+j.id+'/'+(j.annotated?'annotated':'source')+'"></video></section>'+
+    (j.class_direction_counts?'<details class="event-detail"><summary>Catégories par direction</summary><div class="table-wrap">'+
+      table(['Catégorie','Direction','Passages'],j.class_direction_counts.map(r=>[label(r.vehicle_class),label(r.direction),r.count]))+'</div></details>':'')+
+    (stats.counting_config?'<button class="secondary" id="download-config">Exporter la configuration</button>':'')+
+    (modeKey==='automatic_fallback'?'<p class="notice">Repli automatique par trajectoire. Les passages sont estimés à partir de mouvements confirmés, sans ligne commune.</p>':'')+
+    (j.status==='needs_configuration'?'<button class="primary" id="resume-auto">Continuer automatiquement</button>':'')+
+    (j.vision_done?'<div id="event-details"></div>':'')+
+    '<details class="technical-details"><summary>Détails techniques (debug)</summary>'+
+    '<div class="zone-row"><span>Détections YOLO</span><strong>'+(stats.yolo_detections==null?'—':fmt(stats.yolo_detections))+'</strong></div>'+
+    '<div class="zone-row"><span>IDs ByteTrack</span><strong>'+(stats.unique_track_ids==null?'—':fmt(stats.unique_track_ids))+'</strong></div>'+
+    '<div class="zone-row"><span>Boîtes suivies</span><strong>'+(stats.tracked_boxes==null?'—':fmt(stats.tracked_boxes))+'</strong></div></details>'+
     (j.error?'<p class="notice">'+esc(j.error)+'</p>':'')+
     (['partial','interrupted'].includes(j.status)&&j.vision_done?'<button class="secondary" id="retry-job">Relancer la publication</button>':'')+
     (j.video_warning?'<p class="notice">'+esc(j.video_warning)+'</p>':'')+
@@ -175,15 +223,24 @@ function renderJob(j){
   document.querySelectorAll('[data-media]').forEach(button=>button.onclick=()=>{
     $('job-video').src='/media/'+j.id+'/'+button.dataset.media;
   });
+  if($('download-config'))$('download-config').onclick=()=>downloadConfig(j.vision_stats.counting_config);
+  if($('resume-auto'))$('resume-auto').onclick=async()=>{
+    try{await api('/api/jobs/'+j.id+'/automatic',{method:'POST'});closeGateEditor();lastJobSignature='';await loadJobs()}
+    catch(e){notice(e.message)}
+  };
   if($('retry-job'))$('retry-job').onclick=async()=>{
     try{await api('/api/jobs/'+j.id+'/retry',{method:'POST'});await loadJobs()}
     catch(e){notice(e.message)}
   };
   if(j.vision_done)api('/api/jobs/'+j.id+'/events').then(d=>{
     if(! $('event-details')||selectedJob!==j.id)return;
-    $('event-details').innerHTML='<div class="zone-row"><span>Confiance moyenne</span><strong>'+(d.mean_confidence===null?'—':pct(d.mean_confidence))+'</strong></div>'+
+    $('result-confidence').textContent=d.mean_confidence===null?'—':pct(d.mean_confidence);
+    $('result-dominant').textContent=dominantDirection(d.direction_counts);
+    $('result-vehicles').innerHTML=vehicleBreakdown(d.categories,d.total);
+    $('result-directions').innerHTML=directionBreakdown(d.direction_counts,d.total);
+    $('event-details').innerHTML=
       '<details class="event-detail"><summary>Voir les passages suivis</summary><div class="table-wrap">'+
-      table(['Image','Track ID','Catégorie','Direction','Confiance'],d.events.map(e=>[e.frame_index,e.track_id,label(e.vehicle_class),e.direction,pct(e.confidence)]))+'</div></details>';
+      table(['Image','Catégorie','Direction','Confiance'],d.events.map(e=>[e.frame_index,label(e.vehicle_class),label(e.direction),pct(e.confidence)]))+'</div></details>';
   }).catch(()=>{});
 }
 async function loadJobs(){
@@ -197,6 +254,81 @@ async function loadJobs(){
   }catch(e){if(view==='vision')notice(e.message)}
   finally{polling=false}
 }
+let editorId=null, gates=[], points=[], editorVideo=null, editorSettings={};
+const canvas=$('gate-canvas'), ctx=canvas.getContext('2d');
+function drawGates(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle='#142238';ctx.fillRect(0,0,canvas.width,canvas.height);
+  if(editorVideo&&editorVideo.readyState>=2)ctx.drawImage(editorVideo,0,0,canvas.width,canvas.height);
+  function shape(pts,color,closed,name){
+    if(!pts.length)return;
+    ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=3;ctx.beginPath();
+    pts.forEach(([x,y],i)=>{const a=x*canvas.width,b=y*canvas.height;i?ctx.lineTo(a,b):ctx.moveTo(a,b)});
+    if(closed)ctx.closePath();ctx.stroke();
+    pts.forEach(([x,y])=>{ctx.beginPath();ctx.arc(x*canvas.width,y*canvas.height,5,0,Math.PI*2);ctx.fill()});
+    if(name){ctx.font='bold 18px sans-serif';ctx.fillText(name,pts[0][0]*canvas.width+8,pts[0][1]*canvas.height-8)}
+  }
+  gates.forEach(g=>shape(g.points,'#55e4bb',g.type==='zone',g.id));
+  shape(points,'#ffcf62',false,'');
+  $('gate-status').textContent=gates.length+' ligne(s) ou zone(s) enregistrée(s) · '+points.length+' point(s) en cours';
+}
+function closeGateEditor(){
+  $('count-editor').classList.add('hidden');
+  if(editorVideo){editorVideo.pause();editorVideo.removeAttribute('src');editorVideo=null}
+  editorId=null;
+}
+function openGateEditor(job){
+  if(editorId===job.id)return;
+  closeGateEditor();editorId=job.id;gates=[];points=[];editorSettings={};
+  if(job.calibration_report?.suggestions)gates=job.calibration_report.suggestions;
+  $('count-editor').classList.remove('hidden');
+  const video=document.createElement('video');editorVideo=video;
+  video.muted=true;video.preload='auto';
+  video.onloadedmetadata=()=>{
+    if(editorVideo!==video)return;
+    if(video.videoWidth&&video.videoHeight){
+      const scale=Math.min(960/video.videoWidth,720/video.videoHeight);
+      canvas.width=Math.max(1,Math.round(video.videoWidth*scale));
+      canvas.height=Math.max(1,Math.round(video.videoHeight*scale));
+    }
+    if(Number.isFinite(video.duration))video.currentTime=video.duration*.25;
+  };
+  video.onseeked=()=>{if(editorVideo===video)drawGates()};
+  video.onloadeddata=()=>{if(editorVideo===video)drawGates()};
+  video.onerror=()=>{if(editorVideo===video)$('gate-status').textContent='Aperçu indisponible pour ce format. Essayez une vidéo MP4.'};
+  video.src='/media/'+job.id+'/source';drawGates();
+}
+canvas.onclick=e=>{
+  if(!editorId)return;
+  const r=canvas.getBoundingClientRect();
+  if($('gate-type').value==='line'&&points.length>=2)return;
+  points.push([Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))]);drawGates();
+};
+$('gate-type').onchange=()=>{points=[];drawGates()};
+$('add-gate').onclick=()=>{
+  const type=$('gate-type').value;
+  if(points.length<(type==='line'?2:3)){notice('Placez au moins '+(type==='line'?2:3)+' points.');return}
+  let n=1;while(gates.some(g=>g.id==='gate_'+n))n++;
+  gates.push({id:'gate_'+n,type,points});points=[];drawGates();notice('');
+};
+$('undo-point').onclick=()=>{if(points.length)points.pop();else if(gates.length)points=gates.pop().points;drawGates()};
+$('clear-gates').onclick=()=>{gates=[];points=[];drawGates()};
+function downloadConfig(config){
+  const url=URL.createObjectURL(new Blob([JSON.stringify(config,null,2)],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download='smarttraffic-counting.json';a.click();URL.revokeObjectURL(url);
+}
+$('export-gates').onclick=()=>downloadConfig({gates,settings:editorSettings});
+$('import-gates').onchange=async e=>{
+  try{const data=JSON.parse(await e.target.files[0].text());if(!Array.isArray(data.gates))throw Error('Liste de lignes absente.');
+    gates=data.gates;editorSettings=data.settings||{};points=[];drawGates();notice('');
+  }catch(err){notice(err.message)}finally{e.target.value=''}
+};
+$('run-gates').onclick=async()=>{
+  if(!editorId||!gates.length||points.length){notice('Ajoutez les lignes ou zones en cours avant de lancer.');return}
+  try{await api('/api/jobs/'+editorId+'/configure',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({gates,settings:editorSettings})});
+    closeGateEditor();lastJobSignature='';notice('');await loadJobs();
+  }catch(e){notice(e.message)}
+};
 function tick(){$('clock').textContent=new Date().toLocaleString('fr-FR',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}
 tick();setInterval(tick,15000);
 loadOverview();setInterval(()=>{if(view==='vision')loadJobs();else if(view==='overview')loadOverview();else loadBigData()},15000);

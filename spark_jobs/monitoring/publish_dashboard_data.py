@@ -20,10 +20,11 @@ TABLES = {
         "seq_idx,event_time,day_of_week,hour,car_count,bike_count,bus_count,truck_count,total_vehicles,traffic_situation",
     ),
     "traffic_events": (
-        "event_id text, camera_id text, event_time timestamp, vehicle_class text, direction text, confidence double precision",
-        ["event_id", "camera_id", "event_timestamp", "vehicle_class", "direction", "confidence"],
+        "event_id text, camera_id text, event_time timestamp, vehicle_class text, direction text, confidence double precision, counting_gate_id text, counting_mode text, schema_version integer, direction_dx double precision, direction_dy double precision",
+        ["event_id", "camera_id", "event_timestamp", "vehicle_class", "direction", "confidence",
+         "counting_gate_id", "counting_mode", "schema_version", "direction_dx", "direction_dy"],
         "silver/traffic_events_stream",
-        "event_id,camera_id,event_time,vehicle_class,direction,confidence",
+        "event_id,camera_id,event_time,vehicle_class,direction,confidence,counting_gate_id,counting_mode,schema_version,direction_dx,direction_dy",
     ),
     "traffic_predictions": (
         "seq_idx integer, observation_time timestamp, actual text, predicted text, is_correct integer",
@@ -44,6 +45,12 @@ def publish_snapshot(snapshot, model_values, started):
     with psycopg2.connect(os.environ["SMARTTRAFFIC_DB_DSN"]) as conn:
         with conn.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(%s)", (48273106,))
+            cursor.execute("""ALTER TABLE traffic_events
+                ADD COLUMN IF NOT EXISTS counting_gate_id text,
+                ADD COLUMN IF NOT EXISTS counting_mode text,
+                ADD COLUMN IF NOT EXISTS schema_version integer,
+                ADD COLUMN IF NOT EXISTS direction_dx double precision,
+                ADD COLUMN IF NOT EXISTS direction_dy double precision""")
             for table, rows in snapshot.items():
                 sql_columns = TABLES[table][3]
                 cursor.execute(f"DELETE FROM {table}")
@@ -60,6 +67,18 @@ def publish_snapshot(snapshot, model_values, started):
     return counts
 
 
+def event_projection(df):
+    from pyspark.sql import functions as F
+    for name, dtype in (("counting_gate_id", "string"), ("counting_mode", "string"),
+                        ("schema_version", "int")):
+        if name not in df.columns:
+            df = df.withColumn(name, F.lit(None).cast(dtype))
+    for axis in ("dx", "dy"):
+        value = F.col("direction_vector." + axis) if "direction_vector" in df.columns else F.lit(None).cast("double")
+        df = df.withColumn("direction_" + axis, value)
+    return df
+
+
 def main():
     started = time.monotonic()
     spark = get_spark_session("SmartTraffic-DashboardPublication")
@@ -69,8 +88,10 @@ def main():
         for table, (_, columns, path, _) in TABLES.items():
             delta_path = LAKEHOUSE_DIR / path
             if (delta_path / "_delta_log").exists():
-                snapshot[table] = [tuple(row) for row in spark.read.format("delta")
-                                   .load(str(delta_path)).select(*columns).toLocalIterator()]
+                df = spark.read.format("delta").load(str(delta_path))
+                if table == "traffic_events":
+                    df = event_projection(df)
+                snapshot[table] = [tuple(row) for row in df.select(*columns).toLocalIterator()]
             elif table == "traffic_events":
                 snapshot[table] = []
             else:

@@ -24,6 +24,10 @@ from typing import Callable, Dict, Generator, Optional, Tuple
 
 import cv2
 from ultralytics import YOLO
+from vision.adaptive_counting import AdaptiveCounter, TrajectoryFallbackCounter
+from vision.counting_config import load_config, validate_config
+from vision.scene_calibration import calibrate_video
+from vision.orientation import estimate_orientation, restore_box, rotate_frame
 
 # Mapping des identifiants de classes COCO vers nos 4 catégories de véhicules.
 # Ces 4 classes s'alignent avec CarCount, BikeCount, BusCount et TruckCount
@@ -77,8 +81,9 @@ def _draw_overlay(
 ) -> None:
     """Dessine la ligne virtuelle de comptage et le panneau de compteurs."""
     height, width = frame.shape[:2]
-    cv2.line(frame, (0, line_y), (width, line_y), (0, 0, 255), 3)
-    cv2.putText(
+    if line_y is not None:
+        cv2.line(frame, (0, line_y), (width, line_y), (0, 0, 255), 3)
+        cv2.putText(
         frame,
         "Ligne de comptage",
         (12, max(24, line_y - 10)),
@@ -119,6 +124,9 @@ def iter_vehicle_events(
     save_video_path: Optional[str | Path] = None,
     tracker: str = "bytetrack.yaml",
     progress_callback: Optional[Callable[[int, int], None]] = None,
+    counting_mode: str = "legacy",
+    counting_config: Optional[dict] = None,
+    stats_callback: Optional[Callable[[dict], None]] = None,
 ) -> Generator[dict, None, None]:
     """
     Analyse une vidéo et émet un événement JSON par véhicule franchissant la ligne.
@@ -129,9 +137,36 @@ def iter_vehicle_events(
     if not video_path.exists():
         raise FileNotFoundError(f"Vidéo introuvable : {video_path}")
 
+    if counting_mode not in ("legacy", "auto", "manual"):
+        raise ValueError("Mode de comptage invalide.")
+    calibration = None
+    effective_mode = counting_mode
+    rotation, orientation_scores = 0, {}
+    if counting_mode != "legacy":
+        rotation, orientation_scores = estimate_orientation(video_path, model_path, conf, imgsz)
+    if counting_mode == "auto":
+        calibration = calibrate_video(video_path, model_path, conf, imgsz, rotation=rotation)
+        counting_config = calibration["config"]
+        if counting_config is None:
+            effective_mode = "automatic_fallback"
+    elif counting_mode == "manual":
+        counting_config = validate_config(counting_config)
+    counter = (TrajectoryFallbackCounter() if effective_mode == "automatic_fallback" else
+               AdaptiveCounter(counting_config) if counting_mode != "legacy" else None)
     model_file = Path(model_path)
     model_file.parent.mkdir(parents=True, exist_ok=True)
     model = YOLO(str(model_file))
+    stats = {"yolo_detections": 0, "tracked_boxes": 0, "unique_track_ids": 0,
+             "counted_passages": 0, "counting_mode": effective_mode,
+             "inference_rotation": rotation, "orientation_scores": orientation_scores}
+    seen_ids = set()
+
+    def capture_detections(predictor):
+        for result in predictor.results:
+            if result.boxes is not None:
+                stats["yolo_detections"] += len(result.boxes)
+
+    model.add_callback("on_predict_postprocess_end", capture_detections)
 
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
@@ -166,11 +201,12 @@ def iter_vehicle_events(
             if max_frames is not None and frame_index > max_frames:
                 break
 
+            inference_frame = rotate_frame(frame, rotation) if counter else None
             if resize_to is not None:
                 frame = cv2.resize(frame, (out_w, out_h))
 
             results = model.track(
-                source=frame,
+                source=inference_frame if counter else frame,
                 persist=True,
                 tracker=tracker,
                 classes=target_classes,
@@ -186,6 +222,8 @@ def iter_vehicle_events(
                 track_ids = boxes.id.int().cpu().tolist()
                 class_ids = boxes.cls.int().cpu().tolist()
                 confidences = boxes.conf.cpu().tolist()
+                stats["tracked_boxes"] += len(track_ids)
+                seen_ids.update(track_ids)
 
                 for xyxy, track_id, cls_id, score in zip(
                     xyxy_list, track_ids, class_ids, confidences
@@ -194,7 +232,12 @@ def iter_vehicle_events(
                     if vehicle_class is None:
                         continue
 
-                    x1, y1, x2, y2 = map(int, xyxy)
+                    if counter:
+                        ih, iw = inference_frame.shape[:2]
+                        x1,y1,x2,y2 = restore_box((xyxy[0]/iw, xyxy[1]/ih, xyxy[2]/iw, xyxy[3]/ih), rotation)
+                        x1,y1,x2,y2 = int(x1*out_w),int(y1*out_h),int(x2*out_w),int(y2*out_h)
+                    else:
+                        x1, y1, x2, y2 = map(int, xyxy)
                     cx = (x1 + x2) // 2
                     cy = (y1 + y2) // 2
 
@@ -202,7 +245,15 @@ def iter_vehicle_events(
                     previous_cy[track_id] = cy
 
                     direction = None
-                    if prev_y is not None and track_id not in counted_ids:
+                    adaptive_event = None
+                    if counter is not None:
+                        adaptive_event = counter.update(track_id, frame_index, (cx/out_w, cy/out_h),
+                                                        vehicle_class, float(score))
+                        if adaptive_event:
+                            direction = adaptive_event["direction"]
+                            vehicle_class = adaptive_event["vehicle_class"]
+                            score = adaptive_event["confidence"]
+                    elif prev_y is not None and track_id not in counted_ids:
                         if prev_y < line_y <= cy:
                             direction = "southbound"
                         elif prev_y > line_y >= cy:
@@ -211,7 +262,7 @@ def iter_vehicle_events(
                     if direction is not None:
                         counted_ids.add(track_id)
                         counts[vehicle_class] += 1
-                        yield build_event(
+                        event = build_event(
                             camera_id=camera_id,
                             video_source=video_path.name,
                             frame_index=frame_index,
@@ -221,6 +272,10 @@ def iter_vehicle_events(
                             confidence=float(score),
                             direction=direction,
                         )
+                        if adaptive_event:
+                            event.update(adaptive_event, schema_version=2, counting_mode=effective_mode)
+                        stats["counted_passages"] += 1
+                        yield event
 
                     if writer is not None:
                         color = CLASS_COLORS.get(vehicle_class, (255, 255, 255))
@@ -238,7 +293,15 @@ def iter_vehicle_events(
                         )
 
             if writer is not None:
-                _draw_overlay(frame, line_y, counts, frame_index)
+                if counter:
+                    import numpy as np
+                    for gate in counter.config["gates"]:
+                        pts = np.array([(round(x*out_w), round(y*out_h)) for x,y in gate["points"]], dtype=np.int32)
+                        cv2.polylines(frame, [pts], gate["type"] == "zone", (0, 0, 255), 2)
+                _draw_overlay(frame, None if counter else line_y, counts, frame_index)
+                if effective_mode == "automatic_fallback":
+                    cv2.putText(frame, "Automatic fallback", (12, 125), cv2.FONT_HERSHEY_SIMPLEX,
+                                .6, (0, 220, 255), 2)
                 writer.write(frame)
             if progress_callback is not None and frame_index % 10 == 0:
                 progress_callback(frame_index, total_frames)
@@ -246,6 +309,16 @@ def iter_vehicle_events(
         cap.release()
         if writer is not None:
             writer.release()
+        if stats_callback:
+            stats.update(unique_track_ids=len(seen_ids), rejected_gaps=counter.rejected_gaps if counter else 0,
+                         reassociations=counter.reassociations if counter else 0)
+            if counter and effective_mode != "automatic_fallback":
+                stats["counting_config"] = counter.config
+            if calibration:
+                stats["calibration"] = calibration.get("regions")
+                if effective_mode == "automatic_fallback":
+                    stats["fallback_reason"] = "Trajectoires insuffisantes ou ambiguës pour une ligne commune."
+            stats_callback(stats)
 
 
 def parse_args() -> argparse.Namespace:
@@ -265,6 +338,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--camera-id", default="cam_01", help="Identifiant caméra.")
     parser.add_argument("--conf", type=float, default=0.30, help="Seuil de confiance.")
     parser.add_argument("--imgsz", type=int, default=640, help="Taille d'inférence YOLO.")
+    parser.add_argument("--counting-mode", choices=("legacy", "auto", "manual"), default="legacy")
+    parser.add_argument("--counting-config", help="Configuration JSON des lignes ou zones en mode manual.")
+    parser.add_argument("--stats-json", help="Enregistrer les diagnostics de comptage.")
     parser.add_argument(
         "--line-ratio",
         type=float,
@@ -312,6 +388,10 @@ def main() -> None:
             line_ratio=args.line_ratio,
             max_frames=args.max_frames,
             save_video_path=args.save_video,
+            counting_mode=args.counting_mode,
+            counting_config=load_config(args.counting_config) if args.counting_config else None,
+            stats_callback=(lambda stats: Path(args.stats_json).write_text(
+                json.dumps(stats, ensure_ascii=False, indent=2), encoding="utf-8")) if args.stats_json else None,
         ):
             counts[event["vehicle_class"]] += 1
             directions[event["direction"]] += 1

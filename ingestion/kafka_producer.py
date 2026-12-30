@@ -123,6 +123,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--camera-id", default="cam_01", help="Identifiant caméra.")
     parser.add_argument("--conf", type=float, default=0.30, help="Seuil de confiance YOLO.")
     parser.add_argument("--imgsz", type=int, default=640, help="Taille d'inférence YOLO.")
+    parser.add_argument("--counting-mode", choices=("legacy", "auto", "manual"), default="legacy")
+    parser.add_argument("--counting-config", help="Fichier JSON de configuration manuelle.")
     parser.add_argument(
         "--line-ratio",
         type=float,
@@ -173,6 +175,7 @@ def main() -> None:
             else:
                 # Import différé pour éviter de charger PyTorch/OpenCV en mode JSONL
                 from vision.traffic_detector import iter_vehicle_events
+                from vision.counting_config import load_config
 
                 print(
                     f"Streaming vidéo '{args.video}' -> Kafka '{args.topic}' "
@@ -186,6 +189,8 @@ def main() -> None:
                     imgsz=args.imgsz,
                     line_ratio=args.line_ratio,
                     max_frames=args.max_frames,
+                    counting_mode=args.counting_mode,
+                    counting_config=load_config(args.counting_config) if args.counting_config else None,
                 )
 
             total_sent += publish_events(

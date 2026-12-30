@@ -41,6 +41,12 @@ EVENT_SCHEMA = StructType(
         StructField("vehicle_class", StringType(), True),
         StructField("confidence", DoubleType(), True),
         StructField("direction", StringType(), True),
+        StructField("counting_gate_id", StringType(), True),
+        StructField("counting_mode", StringType(), True),
+        StructField("schema_version", IntegerType(), True),
+        StructField("direction_vector", StructType([
+            StructField("dx", DoubleType(), True), StructField("dy", DoubleType(), True)
+        ]), True),
     ]
 )
 
@@ -115,6 +121,7 @@ def main() -> None:
         parsed_stream.writeStream.format("delta")
         .outputMode("append")
         .option("checkpointLocation", args.checkpoint)
+        .option("mergeSchema", "true")
     )
 
     if args.once:

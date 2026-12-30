@@ -29,6 +29,7 @@ from spark_jobs.spark_utils import (
     LAKEHOUSE_DIR,
     get_spark_session,
 )
+from spark_jobs.directions import VALID_DIRECTIONS
 
 DAY_ORDER = {
     "Monday": 1,
@@ -42,7 +43,6 @@ DAY_ORDER = {
 
 VALID_SITUATIONS = ["low", "normal", "high", "heavy"]
 VALID_CLASSES = ["car", "motorcycle", "bus", "truck"]
-VALID_DIRECTIONS = ["northbound", "southbound"]
 
 
 def _delta_exists(path: Path) -> bool:
@@ -266,6 +266,10 @@ def build_stream_silver_and_gold(
         return 0, 0, 0
 
     bronze_df = spark.read.format("delta").load(str(bronze_stream_path))
+    for name, dtype in (("counting_gate_id", "string"), ("counting_mode", "string"),
+                        ("schema_version", "int"), ("direction_vector", "struct<dx:double,dy:double>")):
+        if name not in bronze_df.columns:
+            bronze_df = bronze_df.withColumn(name, F.lit(None).cast(dtype))
     bronze_count = bronze_df.count()
 
     dedup_window = Window.partitionBy("event_id").orderBy(F.col("kafka_offset").desc())
@@ -290,6 +294,10 @@ def build_stream_silver_and_gold(
             "vehicle_class",
             "confidence",
             "direction",
+            "counting_gate_id",
+            "counting_mode",
+            "schema_version",
+            "direction_vector",
             "kafka_partition",
             "kafka_offset",
             "ingested_at",

@@ -7,7 +7,8 @@ CREATE TABLE traffic_history (
 );
 CREATE TABLE traffic_events (
   event_id text, camera_id text, event_time timestamp, vehicle_class text,
-  direction text, confidence double precision
+  direction text, confidence double precision, counting_gate_id text, counting_mode text,
+  schema_version integer, direction_dx double precision, direction_dy double precision
 );
 CREATE TABLE traffic_predictions (
   seq_idx integer, observation_time timestamp, actual text, predicted text, is_correct integer

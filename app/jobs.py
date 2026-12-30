@@ -1,14 +1,14 @@
 """État persistant des analyses vidéo locales."""
 
 import json
-from collections import deque
+from collections import Counter, deque
 from pathlib import Path
 import re
 from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parent.parent
 JOBS = ROOT / "data" / "app_jobs"
-TERMINAL = {"completed", "partial", "failed", "interrupted"}
+TERMINAL = {"completed", "partial", "failed", "interrupted", "needs_configuration"}
 
 
 def now():
@@ -45,6 +45,9 @@ def event_details(job_id, limit=200):
     recent = deque(maxlen=limit)
     total = 0
     confidence_sum = 0.0
+    categories = Counter()
+    directions = Counter()
+    class_directions = Counter()
     if path.exists():
         with path.open(encoding="utf-8") as source:
             for line in source:
@@ -54,5 +57,16 @@ def event_details(job_id, limit=200):
                 recent.append(event)
                 total += 1
                 confidence_sum += float(event.get("confidence", 0))
+                category = event.get("vehicle_class")
+                direction = event.get("direction")
+                if category:
+                    categories[category] += 1
+                if direction:
+                    directions[direction] += 1
+                if category and direction:
+                    class_directions[(category, direction)] += 1
     return {"total": total, "mean_confidence": confidence_sum / total if total else None,
+            "categories": dict(categories), "direction_counts": dict(directions),
+            "class_direction_counts": [{"vehicle_class": c, "direction": d, "count": n}
+                                       for (c, d), n in sorted(class_directions.items())],
             "events": list(reversed(recent))}

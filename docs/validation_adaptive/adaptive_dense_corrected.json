@@ -1,0 +1,59 @@
+{
+  "video": "data/app_jobs/a61397b414cb4e919af7f5580fa9aebe/source.mp4",
+  "rotation": 0,
+  "flip": false,
+  "frames_requested": 240,
+  "yolo_detections": 2230,
+  "tracked_boxes": 2004,
+  "unique_track_ids": 68,
+  "inference_rotation": 0,
+  "orientation_scores": {
+    "0": 24.11,
+    "90": 0,
+    "180": 0.4,
+    "270": 0.54
+  },
+  "moving_tracks": 36,
+  "automatic_available": true,
+  "results": {
+    "legacy": {
+      "passages": 9,
+      "classes": {
+        "motorcycle": 9
+      },
+      "directions": {
+        "northbound": 7,
+        "southbound": 2
+      },
+      "duplicate_ids": 0,
+      "unique_counted_ids": 9
+    },
+    "manual": {
+      "passages": 14,
+      "classes": {
+        "motorcycle": 9,
+        "truck": 2,
+        "car": 3
+      },
+      "directions": {
+        "left_to_right": 14
+      },
+      "duplicate_ids": 0,
+      "unique_counted_ids": 14
+    },
+    "automatic": {
+      "passages": 13,
+      "classes": {
+        "motorcycle": 8,
+        "truck": 2,
+        "car": 3
+      },
+      "directions": {
+        "left_to_right": 13
+      },
+      "duplicate_ids": 0,
+      "unique_counted_ids": 13
+    }
+  },
+  "note": "Calibration sur les mêmes images. Sans annotations, les passages manqués et doublons physiques restent inconnus."
+}

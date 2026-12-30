@@ -1,0 +1,14 @@
+{
+  "gates": [
+    {"id": "center_vertical", "type": "line", "points": [[0.5, 0.0], [0.5, 1.0]]}
+  ],
+  "settings": {
+    "min_observations": 6,
+    "side_confirmations": 2,
+    "max_gap": 2,
+    "margin": 0.012,
+    "min_displacement": 0.035,
+    "reassociate_gap": 8,
+    "reassociate_radius": 0.025
+  }
+}

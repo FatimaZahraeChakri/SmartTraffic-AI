@@ -12,6 +12,8 @@ data/raw_videos/*.mp4
 data/raw_videos/*.avi
 data/lakehouse/
 data/app_jobs/
+data/adaptive_validation/
+data/adaptive_*.json
 data/historical/*.csv
 
 # Poids de modèles et sorties de vision

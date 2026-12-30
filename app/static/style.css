@@ -17,3 +17,25 @@
 .mobile-services{display:none;position:relative}.mobile-services summary{cursor:pointer;color:var(--teal);font-weight:650}.mobile-services div{position:absolute;right:0;top:24px;z-index:3;background:white;border:1px solid var(--line);border-radius:9px;padding:8px;min-width:110px;box-shadow:0 4px 15px #17253a20}.mobile-services a{display:block;padding:7px;color:var(--ink);text-decoration:none}
 @media(max-width:800px){.mobile-services{display:block}}
 @media(max-width:480px){nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible}.nav-item{display:flex;flex-direction:column;gap:4px;justify-content:center;padding:8px 2px;font-size:11px;text-align:center;white-space:normal}.nav-item svg{width:18px;height:18px}.sidebar .brand{padding-bottom:10px}}
+#gate-canvas{display:block;width:100%;height:auto;max-width:960px;background:#142238;border-radius:10px;cursor:crosshair;touch-action:manipulation}
+.editor-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}.editor-actions .secondary,.editor-actions .input{width:auto;margin:0}.editor-actions label{cursor:pointer}
+.vision-grid{grid-template-columns:minmax(0,1fr)}
+#vision-form{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(240px,1fr);gap:20px;align-items:start}
+.upload-options .field-label:first-child{margin-top:0}
+.result-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}
+.result-kpi{display:flex;flex-direction:column;gap:7px;min-width:0;padding:15px;background:#f2f8f7;border:1px solid #d5e9e3;border-radius:12px}
+.result-kpi span{font-size:13px;font-weight:650;color:#40576a}
+.result-kpi strong{font-size:clamp(20px,2.1vw,30px);line-height:1.2;letter-spacing:-.8px;color:#075f57;overflow-wrap:anywhere}
+.result-kpi small{font-size:11px;color:#596d7b;overflow-wrap:anywhere}
+.result-breakdowns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:18px 0}
+.result-breakdowns section{border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+.result-card h4{font-size:16px;margin:0 0 13px;letter-spacing:-.3px}
+.result-bar-row{margin:12px 0}
+.result-bar-row>div:first-child{display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-size:13px;margin-bottom:6px}
+.result-bar-row span{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.vehicle-color-1{background:#427bb5}.vehicle-color-2{background:#8466bb}.vehicle-color-3{background:#b47b28}
+.result-video{margin:22px 0}.result-video video{display:block;max-height:520px;object-fit:contain}
+.technical-details{margin-top:16px;padding:12px 15px;border:1px solid var(--line);border-radius:10px;background:#f7f9fb;color:var(--muted);font-size:13px}
+.technical-details summary{cursor:pointer;font-weight:650;color:#40576a}
+@media(max-width:900px){.result-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){#vision-form,.result-breakdowns{grid-template-columns:minmax(0,1fr)}.result-kpis{gap:8px}.result-kpi{padding:11px}.result-kpi strong{font-size:20px}.result-breakdowns section{padding:12px}}

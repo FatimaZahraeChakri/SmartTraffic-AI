@@ -53,18 +53,34 @@
         <div class="vision-grid">
           <article class="card"><div class="card-head"><div><div class="kicker">NOUVELLE ANALYSE</div><h3>Importer une vidéo</h3></div></div>
             <form id="vision-form">
+              <div class="upload-preview">
               <label class="dropzone" id="dropzone" for="file-input"><span class="upload-icon" data-icon="upload"></span><strong>Déposer une vidéo ici</strong><span>ou cliquer pour parcourir les fichiers</span><small>MP4, AVI, MOV, MKV · jusqu’à 1 Go</small></label>
               <input id="file-input" type="file" accept=".mp4,.avi,.mov,.mkv" hidden>
               <div id="file-label" class="file-label hidden"></div>
               <video id="preview" controls class="hidden"></video>
+              </div>
+              <div class="upload-options">
               <label class="field-label" for="camera">Identifiant de la caméra / zone</label>
               <input id="camera" class="input" value="cam_01" maxlength="40" pattern="[a-zA-Z0-9_-]+" required>
+              <label class="field-label" for="counting-mode">Mode de comptage</label>
+              <select id="counting-mode" class="input"><option value="auto">Adaptatif automatique</option><option value="manual">Lignes ou zones manuelles</option><option value="legacy">Ligne horizontale historique</option></select>
               <button class="primary" type="submit" id="analyze"><span data-icon="play"></span>Lancer l’analyse</button>
               <button class="secondary" type="button" id="sample">Utiliser la vidéo de démonstration</button>
+              </div>
             </form>
           </article>
-          <article class="card"><div class="card-head"><div><div class="kicker">TRAITEMENT</div><h3>Résultat de l’analyse</h3></div></div><div id="job-detail" class="empty">Sélectionnez ou lancez une analyse pour voir ses résultats.</div></article>
+          <article class="card result-card"><div class="card-head"><div><div class="kicker">TRAITEMENT</div><h3>Résultat de l’analyse</h3></div></div><div id="job-detail" class="empty">Sélectionnez ou lancez une analyse pour voir ses résultats.</div></article>
         </div>
+        <article id="count-editor" class="card history-card hidden">
+          <div class="card-head"><div><div class="kicker">CONFIGURATION</div><h3>Définir les lignes et zones</h3></div></div>
+          <p class="muted">Cliquez sur l’image pour placer les points. Une ligne demande deux points. Une zone demande au moins trois points et compte après entrée puis sortie.</p>
+          <canvas id="gate-canvas" width="960" height="540"></canvas>
+          <div class="editor-actions"><select id="gate-type" class="input"><option value="line">Ligne</option><option value="zone">Zone</option></select>
+          <button id="add-gate" class="secondary">Ajouter</button><button id="undo-point" class="secondary">Annuler le point</button><button id="clear-gates" class="secondary">Tout effacer</button></div>
+          <p id="gate-status" class="muted"></p>
+          <div class="editor-actions"><button id="export-gates" class="secondary">Exporter JSON</button><label class="secondary">Importer JSON<input id="import-gates" type="file" accept=".json" hidden></label></div>
+          <button id="run-gates" class="primary">Enregistrer et lancer</button>
+        </article>
         <article class="card history-card"><div class="card-head"><div><div class="kicker">HISTORIQUE LOCAL</div><h3>Analyses vidéo</h3></div></div><div id="jobs-list"></div></article>
       </section>
       <section id="bigdata" class="view hidden">

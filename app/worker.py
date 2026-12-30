@@ -53,6 +53,8 @@ def main(job_id, pipeline_only=False):
     directory = job_dir(job_id)
     job = read_job(job_id)
     counts = Counter()
+    directions = Counter()
+    by_class_direction = Counter()
     last_update = 0.0
     producer = None
     try:
@@ -65,6 +67,10 @@ def main(job_id, pipeline_only=False):
         model = ROOT / "vision/models/yolov8n.pt"
         if not model.is_file():
             raise FileNotFoundError("Le modèle vision/models/yolov8n.pt est absent.")
+        mode = job.get("counting_mode", "legacy")
+        if mode == "manual" and not job.get("counting_config"):
+            update_job(job_id, status="needs_configuration", stage="Configurez les lignes ou zones")
+            return
         producer = create_producer(os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"))
 
         def progress(frame, total):
@@ -74,11 +80,15 @@ def main(job_id, pipeline_only=False):
                            counts=dict(counts), event_count=sum(counts.values()))
                 last_update = time.monotonic()
 
-        update_job(job_id, stage="Détection et tracking")
+        def save_stats(stats):
+            update_job(job_id, vision_stats=stats)
+
+        update_job(job_id, stage="Calibration automatique" if mode == "auto" else "Détection et tracking")
         with (directory / "events.jsonl").open("w", encoding="utf-8") as output:
             for event in iter_vehicle_events(
                 directory / job["source_file"], model_path=model, camera_id=job["camera"],
                 save_video_path=directory / "annotated_raw.mp4", progress_callback=progress,
+                counting_mode=mode, counting_config=job.get("counting_config"), stats_callback=save_stats,
             ):
                 # Une nouvelle analyse est une nouvelle observation, même pour une vidéo déjà importée.
                 event["event_id"] = f"{job_id}_{event['event_id']}"
@@ -88,10 +98,15 @@ def main(job_id, pipeline_only=False):
                 output.write(json.dumps(event, ensure_ascii=False) + "\n")
                 output.flush()
                 counts[event["vehicle_class"]] += 1
+                directions[event["direction"]] += 1
+                by_class_direction[(event["vehicle_class"], event["direction"])] += 1
         producer.flush()
         producer.close()
         producer = None
         update_job(job_id, stage="Conversion de la vidéo", counts=dict(counts),
+                   direction_counts=dict(directions),
+                   class_direction_counts=[{"vehicle_class": c, "direction": d, "count": n}
+                                          for (c,d), n in sorted(by_class_direction.items())],
                    event_count=sum(counts.values()), vision_done=True)
         try:
             convert_video(directory / "annotated_raw.mp4", directory / "annotated.mp4")

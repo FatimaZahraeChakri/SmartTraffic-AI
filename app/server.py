@@ -132,6 +132,37 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         url = urlparse(self.path)
+        resume_auto = re.fullmatch(r"/api/jobs/([0-9a-f]{32})/automatic", url.path)
+        if resume_auto:
+            try:
+                job = read_job(resume_auto[1])
+                if job["status"] != "needs_configuration":
+                    return self.json_response({"error": "Cette analyse ne peut pas être relancée ainsi."}, 409)
+                job = update_job(resume_auto[1], status="queued", stage="En attente",
+                                 counting_mode="auto", counting_config=None, error=None)
+                POOL.submit(execute_job, resume_auto[1])
+                return self.json_response(job, 202)
+            except FileNotFoundError:
+                return self.send_error(404)
+        configure = re.fullmatch(r"/api/jobs/([0-9a-f]{32})/configure", url.path)
+        if configure:
+            try:
+                from vision.counting_config import validate_config
+                job = read_job(configure[1])
+                if job["status"] != "needs_configuration":
+                    return self.json_response({"error": "Cette analyse ne demande pas de configuration."}, 409)
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= 65536:
+                    raise ValueError("Configuration JSON trop volumineuse ou vide.")
+                config = validate_config(json.loads(self.rfile.read(length)))
+                job = update_job(configure[1], status="queued", stage="En attente",
+                                 counting_mode="manual", counting_config=config, error=None)
+                POOL.submit(execute_job, configure[1])
+                return self.json_response(job, 202)
+            except FileNotFoundError:
+                return self.send_error(404)
+            except (ValueError, TypeError, KeyError, AttributeError) as exc:
+                return self.json_response({"error": str(exc)}, 400)
         retry = re.fullmatch(r"/api/jobs/([0-9a-f]{32})/retry", url.path)
         if retry:
             try:
@@ -150,6 +181,9 @@ class Handler(BaseHTTPRequestHandler):
         if url.path not in ("/api/jobs", "/api/jobs/sample"):
             return self.send_error(404)
         params = parse_qs(url.query)
+        mode = params.get("mode", ["auto"])[0]
+        if mode not in {"auto", "manual", "legacy"}:
+            return self.json_response({"error": "Mode de comptage invalide."}, 400)
         camera = params.get("camera", ["cam_01"])[0]
         if not re.fullmatch(r"[a-zA-Z0-9_-]{1,40}", camera):
             return self.json_response({"error": "Identifiant caméra invalide."}, 400)
@@ -182,6 +216,7 @@ class Handler(BaseHTTPRequestHandler):
                         remaining -= len(chunk)
             job = {"id": job_id, "filename": filename, "source_file": source, "camera": camera,
                    "status": "queued", "stage": "En attente", "created_at": now(),
+                   "counting_mode": mode,
                    "counts": {}, "event_count": 0, "frame": 0, "total_frames": 0}
             write_job(job_id, job)
             POOL.submit(execute_job, job_id)
@@ -193,6 +228,11 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     JOBS.mkdir(parents=True, exist_ok=True)
     for job in list_jobs():
+        if job["status"] == "needs_configuration" and job.get("counting_mode", "auto") == "auto":
+            update_job(job["id"], status="queued", stage="Reprise automatique",
+                       counting_mode="auto", counting_config=None, error=None)
+            POOL.submit(execute_job, job["id"])
+            continue
         if job["status"] not in TERMINAL:
             update_job(job["id"], status="interrupted", stage="Serveur redémarré",
                        error="Analyse interrompue. Relancer une nouvelle analyse si nécessaire.")

@@ -1,0 +1,40 @@
+{
+  "video": "data/raw_videos/vehicles.mp4",
+  "rotation": 0,
+  "flip": false,
+  "frames_requested": 240,
+  "yolo_detections": 797,
+  "tracked_boxes": 759,
+  "unique_track_ids": 20,
+  "moving_tracks": 6,
+  "automatic_available": false,
+  "results": {
+    "legacy": {
+      "passages": 7,
+      "classes": {
+        "car": 5,
+        "truck": 1,
+        "bus": 1
+      },
+      "directions": {
+        "northbound": 2,
+        "southbound": 5
+      },
+      "duplicate_ids": 0,
+      "unique_counted_ids": 7
+    },
+    "manual": {
+      "passages": 3,
+      "classes": {
+        "car": 3
+      },
+      "directions": {
+        "diagonal": 2,
+        "top_to_bottom": 1
+      },
+      "duplicate_ids": 0,
+      "unique_counted_ids": 3
+    }
+  },
+  "note": "Calibration sur les mêmes images. Sans annotations, les passages manqués et doublons physiques restent inconnus."
+}

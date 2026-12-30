@@ -31,6 +31,7 @@ from pathlib import Path
 import great_expectations as gx
 
 from spark_jobs.spark_utils import LAKEHOUSE_DIR, get_spark_session
+from spark_jobs.directions import VALID_DIRECTIONS
 
 
 def _validate_dataframe(context, name: str, df, expectations: list) -> dict:
@@ -155,7 +156,7 @@ def main() -> None:
                         value_set=["car", "motorcycle", "bus", "truck"],
                     ),
                     ge_exp.ExpectColumnValuesToBeInSet(
-                        column="direction", value_set=["northbound", "southbound"]
+                        column="direction", value_set=VALID_DIRECTIONS
                     ),
                     ge_exp.ExpectColumnValuesToBeBetween(
                         column="confidence", min_value=0.0, max_value=1.0
